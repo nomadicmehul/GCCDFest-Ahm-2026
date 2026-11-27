@@ -1,8 +1,8 @@
 # Runs on merge to main (Cloud Build trigger). The agent never sees these permissions.
 substitutions:
   _REGION: europe-west3
-  _REPO: devfest-demo
-  _SERVICE: devfest-demo
+  _REPO: gccdahm-demo
+  _SERVICE: gccdahm-demo
 options:
   logging: CLOUD_LOGGING_ONLY
 steps:

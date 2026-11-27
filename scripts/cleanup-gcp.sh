@@ -10,9 +10,9 @@
 set -euo pipefail
 PROJECT_ID="${PROJECT_ID:?set PROJECT_ID}"
 REGION="${REGION:-europe-west3}"
-SERVICE="devfest-demo"
-AR_REPO="devfest-demo"
-CONNECTION="devfest-github"
+SERVICE="gccdahm-demo"
+AR_REPO="gccdahm-demo"
+CONNECTION="gccdahm-github"
 DEPLOY_SA="cloudbuild-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
 AGENT_SA="gemini-agent@${PROJECT_ID}.iam.gserviceaccount.com"
 API_KEY="projects/${PROJECT_ID}/locations/global/keys/gemini-agent-vertex"

@@ -184,15 +184,15 @@ export PROJECT_ID=<your-project-id> REGION=europe-west3
 **2. Connect GitHub to Cloud Build** (2nd gen connection):
 
 ```bash
-gcloud builds connections create github devfest-github --region=$REGION
+gcloud builds connections create github gccdahm-github --region=$REGION
 # open the link it prints, authorise Cloud Build, and install the "Google Cloud Build"
 # GitHub App on your repo (choose "Only select repositories")
 gcloud builds repositories create <repo> --region=$REGION \
-  --connection=devfest-github --remote-uri=https://github.com/<owner>/<repo>.git
+  --connection=gccdahm-github --remote-uri=https://github.com/<owner>/<repo>.git
 ```
 
 Check the connection with
-`gcloud builds connections describe devfest-github --region=$REGION --format='value(installationState.stage)'`;
+`gcloud builds connections describe gccdahm-github --region=$REGION --format='value(installationState.stage)'`;
 it should say `COMPLETE`. The link it prints goes in the browser, not the terminal.
 
 **Already installed the Google Cloud Build GitHub App before?** Then gcloud reuses that installation, and
@@ -213,7 +213,7 @@ gcloud projects add-iam-policy-binding $PROJECT_ID --condition=None --role=roles
 
 ```bash
 gcloud builds triggers create github --name=deploy-main --region=$REGION \
-  --repository=projects/$PROJECT_ID/locations/$REGION/connections/devfest-github/repositories/<repo> \
+  --repository=projects/$PROJECT_ID/locations/$REGION/connections/gccdahm-github/repositories/<repo> \
   --branch-pattern='^main$' --build-config=cloudbuild.yaml \
   --service-account=projects/$PROJECT_ID/serviceAccounts/cloudbuild-deployer@$PROJECT_ID.iam.gserviceaccount.com
 ```
@@ -222,16 +222,16 @@ gcloud builds triggers create github --name=deploy-main --region=$REGION \
 
 ```bash
 gcloud builds triggers run deploy-main --branch=main --region=$REGION
-gcloud run services describe devfest-demo --region=$REGION --format='value(status.url)'
-curl "$(gcloud run services describe devfest-demo --region=$REGION --format='value(status.url)')/"
+gcloud run services describe gccdahm-demo --region=$REGION --format='value(status.url)'
+curl "$(gcloud run services describe gccdahm-demo --region=$REGION --format='value(status.url)')/"
 ```
 
 Cloud Run gives the service two URLs, and both work:
 
-- `https://devfest-demo-<project-number>.<region>.run.app`: shown at the top of the Cloud Run console. You can work it out before deploying.
-- `https://devfest-demo-<hash>-<region-code>.a.run.app`: the older format, printed by `status.url` above.
+- `https://gccdahm-demo-<project-number>.<region>.run.app`: shown at the top of the Cloud Run console. You can work it out before deploying.
+- `https://gccdahm-demo-<hash>-<region-code>.a.run.app`: the older format, printed by `status.url` above.
 
-To list both: `gcloud run services describe devfest-demo --region=$REGION --format='value(metadata.annotations["run.googleapis.com/urls"])'`,
+To list both: `gcloud run services describe gccdahm-demo --region=$REGION --format='value(metadata.annotations["run.googleapis.com/urls"])'`,
 or in the console open the service and look at the **YAML** tab, under `run.googleapis.com/urls`.
 
 ---

@@ -3,7 +3,7 @@
 set -euo pipefail
 PROJECT_ID="${PROJECT_ID:?set PROJECT_ID}"
 REGION="${REGION:-europe-west3}"
-REPO="devfest-demo"
+REPO="gccdahm-demo"
 SA_NAME="cloudbuild-deployer"
 SA="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
