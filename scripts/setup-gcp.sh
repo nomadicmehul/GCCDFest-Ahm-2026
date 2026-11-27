@@ -40,19 +40,27 @@ if ! gcloud iam service-accounts describe "$AGENT_SA" >/dev/null 2>&1; then
   gcloud iam service-accounts create gemini-agent --display-name="Gemini CLI agent (Vertex AI only)"
 fi
 for attempt in 1 2 3 4 5 6; do   # a new service account takes a moment to become visible to IAM
-  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$AGENT_SA" \
-    --role=roles/aiplatform.user --condition=None >/dev/null && break
-  [ "$attempt" -eq 6 ] && { echo "Could not grant roles/aiplatform.user to $AGENT_SA" >&2; exit 1; }
+  if out=$(gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$AGENT_SA" \
+    --role=roles/aiplatform.user --condition=None 2>&1); then break; fi
+  [ "$attempt" -eq 6 ] && { echo "$out" >&2; echo "Could not grant roles/aiplatform.user to $AGENT_SA" >&2; exit 1; }
   sleep 10
 done
-KEY="projects/${PROJECT_ID}/locations/global/keys/gemini-agent-vertex"
+echo "Granted roles/aiplatform.user to $AGENT_SA"
+
+# The key. gcloud prints the new key string in its result, so all its output is captured and never
+# shown (on failure, only lines without the key). Set KEY_ID to roll to a new key, e.g. after a leak.
+KEY_ID="${KEY_ID:-gemini-agent-vertex}"
+KEY="projects/${PROJECT_ID}/locations/global/keys/${KEY_ID}"
+quiet() { local out; out=$("$@" 2>&1) || { echo "$out" | grep -v -i keystring >&2; exit 1; }; }
 KEY_DELETED=$(gcloud services api-keys describe "$KEY" --format='value(deleteTime)' 2>/dev/null || echo missing)
 if [ -n "$KEY_DELETED" ] && [ "$KEY_DELETED" != missing ]; then
-  # deleted by cleanup-gcp.sh in the last 30 days: bring it back (it keeps its restrictions)
-  gcloud services api-keys undelete "$KEY" >/dev/null
+  # A deleted key keeps its name for 30 days. Don't bring it back: it may have been deleted because it leaked.
+  echo "The key $KEY_ID was deleted on $KEY_DELETED and its name is blocked for 30 days." >&2
+  echo "Run again with a new name, e.g.: KEY_ID=${KEY_ID}-2 ./scripts/setup-gcp.sh" >&2
+  exit 1
 elif [ "$KEY_DELETED" = missing ]; then
-  gcloud services api-keys create --key-id=gemini-agent-vertex --display-name="Gemini agent (Vertex AI)" \
-    --service-account="$AGENT_SA" --api-target=service=aiplatform.googleapis.com >/dev/null
+  quiet gcloud services api-keys create --key-id="$KEY_ID" --display-name="Gemini agent (Vertex AI)" \
+    --service-account="$AGENT_SA" --api-target=service=aiplatform.googleapis.com
 fi
 
 echo

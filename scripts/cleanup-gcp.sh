@@ -15,7 +15,8 @@ AR_REPO="gccdahm-demo"
 CONNECTION="gccdahm-github"
 DEPLOY_SA="cloudbuild-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
 AGENT_SA="gemini-agent@${PROJECT_ID}.iam.gserviceaccount.com"
-API_KEY="projects/${PROJECT_ID}/locations/global/keys/gemini-agent-vertex"
+KEY_ID="${KEY_ID:-gemini-agent-vertex}"
+API_KEY="projects/${PROJECT_ID}/locations/global/keys/${KEY_ID}"
 
 MODE="resources"
 case "${1:-}" in
@@ -40,7 +41,11 @@ del() {
   if [ "$MODE" = "dry-run" ]; then
     printf '      would run:'; printf ' %q' "$@"; echo
   else
-    "$@" >/dev/null
+    # gcloud's result for an API key can include the key string, so its messages are filtered
+    local out rc=0
+    out=$("$@" 2>&1 >/dev/null) || rc=$?
+    [ -z "$out" ] || printf '%s\n' "$out" | grep -v -i keystring >&2 || true
+    [ "$rc" -eq 0 ] || exit "$rc"
   fi
 }
 
@@ -82,7 +87,7 @@ fi
 
 # 4. The agent's Vertex AI API key (deleted keys stay visible for 30 days with a deleteTime, so skip those)
 if KEY_STATE=$("${G[@]}" services api-keys describe "$API_KEY" --format='value(deleteTime)' 2>/dev/null) && [ -z "$KEY_STATE" ]; then
-  del "Vertex AI API key gemini-agent-vertex" "${G[@]}" services api-keys delete "$API_KEY"
+  del "Vertex AI API key $KEY_ID" "${G[@]}" services api-keys delete "$API_KEY"
 fi
 
 # 5. IAM bindings, then the two service accounts

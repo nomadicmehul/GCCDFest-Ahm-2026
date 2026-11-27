@@ -315,6 +315,7 @@ Also revoke the Docker PAT on Docker Hub, and remove the repo from the *Google C
 | `WARN: credential not sent: no binding authorizes this service` | The kit's use of the key is not approved yet. Run `sbx run` once interactively and approve it. In CI the workflow writes the approval to `~/.config/sbx/credentials.yaml`. |
 | `error: global network policy has not been initialized` | First run on a new machine: `sbx policy init balanced`. |
 | `403 Permission 'aiplatform.endpoints.predict' denied` | The new service account's role is still propagating. Wait a few minutes. |
+| A Vertex AI key was exposed (pasted, logged, committed) | Make a new one and delete the old: `KEY_ID=gemini-agent-vertex-2 ./scripts/setup-gcp.sh`, store it again in sbx and in `VERTEX_API_KEY` (replace `gemini-agent-vertex` with the new name in those commands), then `gcloud services api-keys delete projects/$PROJECT_ID/locations/global/keys/gemini-agent-vertex`. |
 | `404 Publisher model ... was not found` | That model is not available to your project. Use `gemini-3-flash-preview`, or list what you can use in the Vertex AI Model Garden. |
 | `402 Your prepayment credits are depleted` | You are using an AI Studio key without credit. This repo uses Vertex AI, billed to your Google Cloud project. |
 | `ModuleNotFoundError: No module named 'app'` | Run `pytest` from the repo root; `pytest.ini` sets the import path. |
