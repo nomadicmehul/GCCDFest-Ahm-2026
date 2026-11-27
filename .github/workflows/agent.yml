@@ -1,0 +1,191 @@
+# Runs Gemini CLI headless inside a Docker Sandbox, then the PIPELINE opens the PR.
+#
+# Three jobs, three trust levels:
+#   agent   - runs Gemini in a sandbox, on Vertex AI. The sandbox gets only a Vertex AI API key (bound to a
+#             service account that can only call Vertex AI), and only via the sbx proxy: inside the sandbox
+#             GOOGLE_API_KEY is the placeholder "proxy-managed". No GitHub or deploy credentials.
+#   test    - runs the agent's code (pytest) on the runner. No secrets, read-only token.
+#   publish - pushes the branch and opens the PR with a write token. Never executes agent code.
+#
+# Checked locally with sbx v0.53.0: the Gemini kit, --clone, the sandbox-<name> remote, the bundle hand-off and
+# the guardrail. Gemini is no longer a built-in sbx agent (retired in v0.53.0), so we use Docker's kit.
+name: Agent task
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What should the agent do?"
+        required: true
+        default: "Add a GET /health endpoint that returns {\"status\": \"ok\"}, with a test."
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash # -eo pipefail
+env:
+  SBX_VERSION: v0.53.0
+  GEMINI_KIT: docker.io/sbx/gemini-kit:latest
+  GEMINI_MODEL: gemini-3-flash-preview
+  BRANCH: agent/${{ github.run_id }}
+  BASE_SHA: ${{ github.sha }}
+jobs:
+  agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SANDBOX: agent-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # --clone mounts this repo's .git into the sandbox (read-only but readable).
+          # Without this, the GitHub token would be sitting in .git/config for the agent to read.
+          persist-credentials: false
+
+      - name: Install sbx and allow KVM access
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/sbx.deb" \
+            "https://github.com/docker/sbx-releases/releases/download/${SBX_VERSION}/DockerSandboxes-linux-amd64-ubuntu2404.deb"
+          sudo apt-get install -y "$RUNNER_TEMP/sbx.deb"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sbx --version
+
+      - name: Log in to Docker (PAT, no browser in CI)
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: printf '%s' "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
+
+      - name: Give the sandbox ONLY the Vertex AI key
+        env:
+          VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
+        run: |
+          printf '%s' "$VERTEX_API_KEY" | sbx secret set google --force
+          # The Gemini kit is not built into sbx, so sbx withholds the key until a binding approves it.
+          # On a laptop you approve this once at the prompt. In CI we write the approval record (it holds no secret).
+          mkdir -p ~/.config/sbx
+          cat > ~/.config/sbx/credentials.yaml <<'EOF'
+          bindings:
+            google:
+              apiKey:
+                domains: [aiplatform.googleapis.com]
+          EOF
+
+      - name: Git identity for the agent's commits (sbx copies the host git config into the sandbox)
+        run: |
+          git config --global user.name "gemini-agent"
+          git config --global user.email "gemini-agent@users.noreply.github.com"
+
+      - name: Create sandbox with a clone of the repo
+        run: |
+          # A fresh runner has no network policy yet. balanced = AI services and package registries, everything else denied.
+          sbx policy init balanced
+          # Vertex AI mode. GOOGLE_API_KEY is only a placeholder; the sbx proxy swaps in the real key on the way out.
+          sbx create --no-input --no-progress --clone --name "$SANDBOX" \
+            -e GOOGLE_GENAI_USE_VERTEXAI=true -e GOOGLE_API_KEY=proxy-managed \
+            "$GEMINI_KIT" . 2>&1 | tee "$RUNNER_TEMP/create.log"
+          if grep -q 'no binding authorizes' "$RUNNER_TEMP/create.log"; then
+            echo "::error::sbx withheld the Gemini key (no credential binding). Check the credentials.yaml step."
+            exit 1
+          fi
+
+      - name: Run Gemini headless
+        env:
+          TASK: ${{ inputs.task }} # via env, never pasted into the script, so the task text cannot inject shell
+        run: |
+          sbx exec "$SANDBOX" gemini --yolo -m "$GEMINI_MODEL" -p "Read AGENTS.md and follow it. Task: $TASK"
+
+      - name: Pull the agent's commits out of the sandbox
+        run: |
+          git fetch "sandbox-$SANDBOX" HEAD
+          git branch "$BRANCH" FETCH_HEAD
+          if [ "$(git rev-list --count "$BASE_SHA..$BRANCH")" -eq 0 ]; then
+            echo "::error::The agent made no commits."; exit 1
+          fi
+          git log --oneline "$BASE_SHA..$BRANCH"
+          git bundle create "$RUNNER_TEMP/agent.bundle" "$BRANCH" "^$BASE_SHA"
+
+      - name: Delete the sandbox
+        if: always()
+        run: sbx rm --force "$SANDBOX" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-bundle
+          path: ${{ runner.temp }}/agent.bundle
+          retention-days: 3
+
+  test:
+    needs: agent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-bundle
+          path: ${{ runner.temp }}
+
+      - name: Guardrail - agent may only touch app/ and tests/
+        run: |
+          git fetch "$RUNNER_TEMP/agent.bundle" "$BRANCH:$BRANCH"
+          changed=$(git diff --name-only --no-renames "$BASE_SHA" "$BRANCH")
+          echo "$changed"
+          outside=$(printf '%s\n' "$changed" | grep -vE '^(app|tests)/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Agent changed files outside app/ and tests/:"; echo "$outside"; exit 1
+          fi
+
+      - run: git checkout "$BRANCH"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests outside the sandbox (agent code runs here, so this job has no secrets)
+        run: pip install -q -r requirements.txt && pytest -q
+
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-bundle
+          path: ${{ runner.temp }}
+
+      - name: Guardrail again (this job holds the write token, so it re-checks and never runs agent code)
+        run: |
+          git fetch "$RUNNER_TEMP/agent.bundle" "$BRANCH:$BRANCH"
+          outside=$(git diff --name-only --no-renames "$BASE_SHA" "$BRANCH" | grep -vE '^(app|tests)/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Agent changed files outside app/ and tests/:"; echo "$outside"; exit 1
+          fi
+
+      # Note: PRs opened with GITHUB_TOKEN do not trigger other workflows, so test.yml will not run on this PR.
+      # The `test` job above already ran the tests. Use a GitHub App token here if you want PR checks too.
+      - name: Pipeline (not the agent) pushes and opens the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ inputs.task }}
+        run: |
+          gh auth setup-git
+          git push origin "$BRANCH"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" \
+            --title "agent: ${TASK:0:60}" \
+            --body "Opened by the pipeline after a sandboxed Gemini CLI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Task: $TASK
+
+          Review before merging."
