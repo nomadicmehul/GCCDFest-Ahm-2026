@@ -102,6 +102,17 @@ sbx run -e GOOGLE_GENAI_USE_VERTEXAI=true -e GOOGLE_API_KEY=proxy-managed \
 The first time, sbx asks you to approve the kit's use of the `google` key. Say yes. Gemini starts in
 `--yolo` mode: no approval clicks, because the sandbox is the safety net.
 
+In a new sandbox, Gemini CLI also asks a few first-run questions:
+
+| Question | Answer | Why |
+|---|---|---|
+| Connect IDE to Gemini CLI? | **No, don't ask again** | The sandbox is isolated from your editor. You only see this in VS Code's terminal. |
+| Configure terminal keybindings? | **No** | It cannot change your laptop's terminal from inside the sandbox. |
+| How would you like to authenticate? | **Vertex AI** (already selected) | Not "Sign in with Google" (your personal account) and not "Gemini API Key" (AI Studio). |
+
+The status bar then shows `YOLO`, the model `gemini-3-flash-preview` and `sandbox: current process`. That last
+one is Gemini CLI's own sandbox feature, which is off because the whole CLI already runs in a Docker Sandbox.
+
 **4. Look around first.** In a second terminal (`sbx ls` shows the sandbox name):
 
 ```bash
@@ -180,6 +191,15 @@ gcloud builds repositories create <repo> --region=$REGION \
   --connection=devfest-github --remote-uri=https://github.com/<owner>/<repo>.git
 ```
 
+Check the connection with
+`gcloud builds connections describe devfest-github --region=$REGION --format='value(installationState.stage)'`;
+it should say `COMPLETE`. The link it prints goes in the browser, not the terminal.
+
+**Already installed the Google Cloud Build GitHub App before?** Then gcloud reuses that installation, and
+`repositories create` fails with *"does not exist or is not accessible to the Cloud Build GitHub App"*.
+Add the repo to the app: GitHub > Settings > Applications > **Google Cloud Build** > Configure >
+Repository access > Select repositories, then Save and run `repositories create` again.
+
 If the first command complains about permissions, enable Secret Manager and give the Cloud Build service
 agent access:
 
@@ -205,6 +225,14 @@ gcloud builds triggers run deploy-main --branch=main --region=$REGION
 gcloud run services describe devfest-demo --region=$REGION --format='value(status.url)'
 curl "$(gcloud run services describe devfest-demo --region=$REGION --format='value(status.url)')/"
 ```
+
+Cloud Run gives the service two URLs, and both work:
+
+- `https://devfest-demo-<project-number>.<region>.run.app`: shown at the top of the Cloud Run console. You can work it out before deploying.
+- `https://devfest-demo-<hash>-<region-code>.a.run.app`: the older format, printed by `status.url` above.
+
+To list both: `gcloud run services describe devfest-demo --region=$REGION --format='value(metadata.annotations["run.googleapis.com/urls"])'`,
+or in the console open the service and look at the **YAML** tab, under `run.googleapis.com/urls`.
 
 ---
 
@@ -291,6 +319,8 @@ Also revoke the Docker PAT on Docker Hub, and remove the repo from the *Google C
 | `402 Your prepayment credits are depleted` | You are using an AI Studio key without credit. This repo uses Vertex AI, billed to your Google Cloud project. |
 | `ModuleNotFoundError: No module named 'app'` | Run `pytest` from the repo root; `pytest.ini` sets the import path. |
 | The PR has no "Tests" check | PRs opened with `GITHUB_TOKEN` do not trigger other workflows. The `test` job in `agent.yml` already ran the tests. |
+| `repository ... does not exist or is not accessible to the Cloud Build GitHub App` | The app is installed, but not on this repo. Add the repo under GitHub > Settings > Applications > Google Cloud Build > Configure, then retry. |
+| Gemini asks how to authenticate | Choose **Vertex AI**. The key comes from the sbx proxy. |
 | Cloud Build fails with a permission error | Re-run `./scripts/setup-gcp.sh`; it only adds what is missing. |
 
 ## What a sandbox does not protect you from
