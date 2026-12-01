@@ -1,0 +1,23 @@
+{
+  "title": "From Local to Cloud Run: a safe path for AI-written code",
+  "event": "Google Cloud Community Day Ahmedabad - GCCDFest 2026",
+  "type": "Talk",
+  "location": "Ahmedabad, India",
+  "date": "2026-11-28",
+  "speakers": [
+    "Mehul Patel"
+  ],
+  "topics": [
+    "Open Source",
+    "Security",
+    "DevOps",
+    "Cloud",
+    "Google Cloud",
+    "Docker",
+    "Docker sandbox",
+    "GDG",
+    "Gemini"
+  ],
+  "poster": "event/poster.jpeg",
+  "updated": "2026-12-01"
+}
