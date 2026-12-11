@@ -18,6 +18,13 @@
     "GDG",
     "Gemini"
   ],
+  "links": [
+    {
+      "type": "event",
+      "label": "Event Page",
+      "url": "https://gccd26.gdgcloudahmedabad.com/"
+    }
+  ],
   "poster": "event/poster.jpeg",
-  "updated": "2026-12-01"
+  "updated": "2026-12-11"
 }
