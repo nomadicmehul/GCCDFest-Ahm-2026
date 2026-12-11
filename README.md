@@ -1,3 +1,19 @@
+<!-- event:start — generated from event.json by Demo Studio (this repo has no event-info workflow); change it at https://nomadicmehul.dev/demo-studio.html?repo=GCCDFest-Ahm-2026 -->
+
+<p align="center"><img src="event/poster.jpeg" alt="From Local to Cloud Run: a safe path for AI-written code poster" width="760"></p>
+
+# From Local to Cloud Run: a safe path for AI-written code
+
+**Talk** at **Google Cloud Community Day Ahmedabad - GCCDFest 2026** · 📅 Sat, 28 Nov 2026 · 📍 Ahmedabad, India
+
+🎤 Mehul Patel
+
+**[🌐 Event Page](https://gccd26.gdgcloudahmedabad.com/)**
+
+`Open Source` `Security` `DevOps` `Cloud` `Google Cloud` `Docker` `Docker sandbox` `GDG` `Gemini`
+
+<!-- event:end -->
+
 # From Local to Cloud Run: a safe path for AI-written code
 
 Demo repo for the talk at **GCCDFest 2026** (Google Cloud Community Day Ahmedabad, 28 Nov 2026).
